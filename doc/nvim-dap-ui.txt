@@ -647,7 +647,10 @@ Mappings:
   change it (text is prompted for, true/false flips, custom properties
   open their own editor)
 
-Other plugins can add properties; see |dapui.breakpoints|.
+Other plugins can add properties, and sections of breakpoints without a
+source line (data breakpoints, for example) shown after the files; their
+entries use the `remove`, `toggle`, `edit` and `open` mappings the plugin
+provides. See |dapui.breakpoints|.
 
 
 ==============================================================================
@@ -682,6 +685,18 @@ Functions:
   reference to a breakpoint that follows it through edits.
 - `list()`: every breakpoint with its properties, grouped by buffer.
 - `remove(bufnr, line)`: remove a breakpoint and its properties.
+- `add_section(name, section)`, `remove_section(name)`, `sections()`: groups
+  of breakpoints without a source line (data, function, instruction...),
+  shown after the per-file groups in the Breakpoints element. Adding a name
+  again replaces the section in place. `section` fields: `title`, `list()`
+  (returns the entries) and optionally `remove(id)`, `toggle(id)`, `edit(id)`
+  and `open(id)`, called by the element's mappings. Each entry has `id`
+  (passed back to those callbacks), `text`, `active`, and optionally
+  `verified` (false shows it disabled, like an inactive entry), `detail`,
+  `message` (why the adapter rejected it) and `current` (highlighted like the
+  current line, e.g. for the last hit). Empty sections are not shown.
+- `changed()`: redraw the Breakpoints element, e.g. after a section's entries
+  changed.
 
 Changes fire the `User DapUIBreakpointsChanged` autocommand.
 

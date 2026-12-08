@@ -54,6 +54,7 @@ describe("breakpoints element", function()
   end)
 
   after_each(function()
+    require("dapui.breakpoints").remove_section("test")
     -- Stop this test's render loop so a late redraw can't recreate its buffer.
     require("dapui.util").stop_render_tasks()
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
@@ -314,5 +315,122 @@ describe("breakpoints element", function()
     tests.util.get_mappings(buf).e(5)
     vim.ui.input = input
     assert.same("a + 3 == 3", default)
+  end)
+  describe("sections without a source line", function()
+    local calls, entries
+    local function add_section()
+      calls = {}
+      entries = {
+        { id = 1, text = "write  0x10 (4 bytes)", active = true, detail = "4 bytes at 0x10" },
+        { id = 2, text = "read  counter", active = true, verified = false, message = "no slot" },
+        { id = 3, text = "write  total", active = true, current = true },
+        { id = 4, text = "write  off", active = false },
+      }
+      local function record(action)
+        return function(id)
+          calls[#calls + 1] = { action, id }
+        end
+      end
+      require("dapui.breakpoints").add_section("test", {
+        title = "Data breakpoints",
+        list = function()
+          return entries
+        end,
+        remove = record("remove"),
+        toggle = record("toggle"),
+        edit = record("edit"),
+      })
+      -- The render loop redraws at most every 10ms: wait for the section.
+      for _ = 1, 50 do
+        if vim.tbl_contains(nio.api.nvim_buf_get_lines(buf, 0, -1, false), "Data breakpoints:") then
+          break
+        end
+        nio.sleep(5)
+      end
+    end
+
+    a.it("renders after the files", function()
+      add_section()
+      local lines = nio.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.same({
+        "test_a:",
+        " 1 line_a_1",
+        " 3 line_a_3",
+        "   Condition: a + 3 == 3",
+        "",
+        "test_b:",
+        " 2 line_b_2",
+        "   Log Message: here",
+        "",
+        "Data breakpoints:",
+        " write  0x10 (4 bytes)",
+        "  4 bytes at 0x10",
+        " read  counter",
+        "  Message: no slot",
+        " write  total",
+        " write  off",
+      }, lines)
+    end)
+
+    a.it("renders highlights", function()
+      add_section()
+      local highlights = vim.list_slice(tests.util.get_highlights(buf), 8)
+      assert.same({
+        { "DapUIBreakpointsPath", 9, 0, 9, 16 },
+        { "DapUIBreakpointsLine", 10, 1, 10, 22 },
+        { "DapUIBreakpointsDisabledLine", 12, 1, 12, 14 },
+        { "DapUIBreakpointsInfo", 13, 2, 13, 10 },
+        { "DapUIBreakpointsCurrentLine", 14, 1, 14, 13 },
+        { "DapUIBreakpointsDisabledLine", 15, 1, 15, 11 },
+      }, highlights)
+    end)
+
+    a.it("calls the section's callbacks", function()
+      add_section()
+      local keymaps = tests.util.get_mappings(buf)
+      keymaps.d(11)
+      keymaps.t(13)
+      keymaps.e(14)
+      keymaps.t(12)
+      assert.same({ { "remove", 1 }, { "toggle", 2 }, { "edit", 2 }, { "toggle", 1 } }, calls)
+      -- Without an open callback, <CR> on an entry does nothing.
+      keymaps["<CR>"](11)
+      assert.same(4, #calls)
+    end)
+
+    a.it("hides empty sections and redraws on changed()", function()
+      add_section()
+      entries = {}
+      require("dapui.breakpoints").changed()
+      nio.sleep(30)
+      local lines = nio.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.same("   Log Message: here", lines[#lines])
+    end)
+
+    a.it("renders when there are no line breakpoints", function()
+      add_section()
+      require("dap.breakpoints").clear()
+      require("dapui.breakpoints").changed()
+      nio.sleep(30)
+      local lines = nio.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.same("Data breakpoints:", lines[1])
+      assert.same(" write  off", lines[#lines])
+    end)
+
+    a.it("replaces a section with the same name and removes it", function()
+      add_section()
+      local store = require("dapui.breakpoints")
+      store.add_section("test", {
+        title = "Other",
+        list = function()
+          return { { id = 1, text = "x", active = true } }
+        end,
+      })
+      assert.same(1, #store.sections())
+      assert.same("Other", store.sections()[1].title)
+      assert.same("test", store.sections()[1].name)
+      store.remove_section("test")
+      assert.same(0, #store.sections())
+    end)
   end)
 end)
