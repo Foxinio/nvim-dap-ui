@@ -14,11 +14,15 @@
 --- in nvim-dap's list, keeping its condition and log message; it is just not
 --- sent.
 ---
+--- Breakpoints without a source line (data, function, instruction...) are
+--- not stored here: a plugin that manages them can show them in the
+--- Breakpoints element with `add_section`.
+---
 --- The module only needs nvim-dap. It does not load the rest of nvim-dap-ui.
 ---
 --- Submodules: `properties` (registry and values), `records` (stored
 --- properties and handles), `rules` (active check), `signs`, `send` (session
---- wrapper and refresh).
+--- wrapper and refresh), `sections` (groups without a source line).
 ---@class dapui.breakpoints
 local M = {}
 
@@ -27,6 +31,7 @@ local records = require("dapui.breakpoints.records")
 local rules = require("dapui.breakpoints.rules")
 local signs = require("dapui.breakpoints.signs")
 local send = require("dapui.breakpoints.send")
+local sections = require("dapui.breakpoints.sections")
 
 --- Sign shown on breakpoints that are disabled or held back by a rule. Change
 --- its `text` and `highlight` fields to restyle it.
@@ -213,6 +218,50 @@ function M.list()
   end)
   return result
 end
+
+--- A group of breakpoints without a source line (data, function,
+--- instruction...), shown after the per-file groups in the Breakpoints element.
+---@class dapui.breakpoints.Section
+---@field title string Heading, e.g. "Data breakpoints"
+---@field list fun(): dapui.breakpoints.SectionEntry[] Entries, in display order
+---@field remove? fun(id: any) Called by the `remove` mapping
+---@field toggle? fun(id: any) Called by the `toggle` mapping
+---@field edit? fun(id: any) Called by the `edit` mapping
+---@field open? fun(id: any) Called by the `open` mapping
+
+---@class dapui.breakpoints.SectionEntry
+---@field id any Passed back to the section's callbacks
+---@field text string Shown on the entry's line
+---@field detail? string Shown on a line below
+---@field active boolean False shows the entry as disabled
+---@field verified? boolean False shows the entry as disabled (rejected by the adapter)
+---@field message? string Why the adapter rejected it, shown below
+---@field current? boolean Highlighted like the current line (e.g. last hit)
+
+--- Show a group of breakpoints without a source line in the Breakpoints
+--- element. Adding a name again replaces the earlier section in place.
+---@param name string
+---@param section dapui.breakpoints.Section
+function M.add_section(name, section)
+  sections.add(name, section)
+  send.changed()
+end
+
+---@param name string
+function M.remove_section(name)
+  sections.remove(name)
+  send.changed()
+end
+
+--- Registered sections, in display order. Each has its `name` set.
+---@return dapui.breakpoints.Section[]
+function M.sections()
+  return sections.all()
+end
+
+--- Redraw the Breakpoints element (fires `User DapUIBreakpointsChanged`).
+--- Call it after the entries of a section changed.
+M.changed = send.changed
 
 M.register("enabled", { label = "Enabled", type = "boolean", default = true })
 M.register("condition", { label = "Condition", type = "string", virtual = "condition" })

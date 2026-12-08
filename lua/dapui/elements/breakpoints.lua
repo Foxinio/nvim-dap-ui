@@ -24,7 +24,10 @@ return function(client)
   ---   change it (text is prompted for, true/false flips, custom properties
   ---   open their own editor)
   ---
-  --- Other plugins can add properties; see |dapui.breakpoints|.
+  --- Other plugins can add properties, and sections of breakpoints without a
+  --- source line (data breakpoints, for example) shown after the files; their
+  --- entries use the `remove`, `toggle`, `edit` and `open` mappings the plugin
+  --- provides. See |dapui.breakpoints|.
   dapui.elements.breakpoints = {
     allow_without_session = true,
   }

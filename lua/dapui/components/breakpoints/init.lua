@@ -163,6 +163,56 @@ return function(client, send_ready)
         end
         canvas:write("\n")
       end
+      local function one_line(text)
+        return (tostring(text):gsub("%s*\n%s*", " "))
+      end
+      -- Breakpoints without a source line, in the same block layout as the
+      -- files (each group ends with a blank line, trimmed below).
+      for _, section in ipairs(store.sections()) do
+        local ok, entries = pcall(section.list)
+        if not ok then
+          entries = { { id = nil, text = "Error: " .. tostring(entries), active = false } }
+        end
+        if entries and #entries > 0 then
+          canvas:write(section.title, { group = "DapUIBreakpointsPath" })
+          canvas:write(":\n")
+          local whitespace = string.rep(" ", indent * 2)
+          for _, entry in ipairs(entries) do
+            local function add_entry_mappings()
+              for _, action in ipairs({ "remove", "toggle", "edit", "open" }) do
+                if section[action] and entry.id ~= nil then
+                  canvas:add_mapping(action, function()
+                    section[action](entry.id)
+                  end)
+                end
+              end
+            end
+            local group
+            if not entry.active or entry.verified == false then
+              group = "DapUIBreakpointsDisabledLine"
+            elseif entry.current then
+              group = "DapUIBreakpointsCurrentLine"
+            else
+              group = "DapUIBreakpointsLine"
+            end
+            add_entry_mappings()
+            canvas:write(string.rep(" ", indent))
+            canvas:write(one_line(entry.text), { group = group })
+            canvas:write("\n")
+            if entry.detail and entry.detail ~= "" then
+              add_entry_mappings()
+              canvas:write(whitespace .. one_line(entry.detail) .. "\n")
+            end
+            if entry.message and entry.message ~= "" then
+              add_entry_mappings()
+              canvas:write(whitespace)
+              canvas:write("Message:", { group = "DapUIBreakpointsInfo" })
+              canvas:write(" " .. one_line(entry.message) .. "\n")
+            end
+          end
+          canvas:write("\n")
+        end
+      end
       if canvas:length() > 1 then
         canvas:remove_line()
         canvas:remove_line()
